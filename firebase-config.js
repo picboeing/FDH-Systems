@@ -1,16 +1,10 @@
-// ============================================================
-//  FDH 737 Systems Library — settings
-//  1) Paste your Firebase web-app values below (Firebase → ⚙ Project settings → Your apps → Web app → Config).
-//  2) Put YOUR admin login email in FDH_ADMIN_EMAILS (the same email as in firestore.rules).
-//  Leave apiKey empty to open the app in DEMO mode.
-// ============================================================
 window.FDH_FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyBQoi8LsSvC72iPTgp0V4adLkznLc4BLq0",
+  authDomain: "fdh-systems.firebaseapp.com",
+  projectId: "fdh-systems",
+  storageBucket: "fdh-systems.firebasestorage.app",
+  messagingSenderId: "749666910210",
+  appId: "1:749666910210:web:0c04da6fe9000d739e671b"
 };
 
 window.FDH_ADMIN_EMAILS = ["picboeing@gmail.com"];
