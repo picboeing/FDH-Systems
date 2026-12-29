@@ -158,7 +158,7 @@ footer .wrap{padding-block:14px}
 .role.admin{background:var(--orange2);color:#fff}.role.instructor{background:#4A6787;color:#fff}.role.student{background:#6E9A7A;color:#fff}
 .exp{display:block}.exp.warn{color:var(--amber)}
 .banner{background:rgba(245,176,65,.12);border:1px solid rgba(245,176,65,.45);color:var(--ink);border-radius:10px;padding:10px 14px;margin-top:12px}
-.wm{position:absolute;inset:0;pointer-events:none;z-index:1;opacity:.11;background-repeat:repeat}
+.wm{display:none!important}
 .viewer.present .wm{opacity:.07}
 .vstage img{position:relative}
 .loadmsg{position:absolute;inset:auto 0 18px;text-align:center;color:var(--muted);font-size:13px;z-index:2;pointer-events:none}
@@ -745,7 +745,8 @@ function drawChip() {
   if ($("#cAdmin")) $("#cAdmin").onclick = openAdmin;
   if ($("#cPw")) $("#cPw").onclick = changePw;
 }
-function setWatermark() {
+function setWatermark() { document.querySelectorAll('.wm').forEach(e=>{e.style.backgroundImage='none';e.hidden=true}); return; }
+function setWatermarkOld() {
   const t = `${ME.name || ""} · ${showId(ME.email)} · Aero-One`;
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='420' height='200'><text x='0' y='120' transform='rotate(-22 210 100)' font-family='Arial' font-size='17' font-weight='700' fill='%23ffffff' stroke='%23000000' stroke-opacity='.35' stroke-width='.6'>${esc(t).replace(/#/g, "%23")}</text></svg>`;
   $("#wm").style.backgroundImage = `url("data:image/svg+xml;utf8,${svg}")`;
