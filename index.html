@@ -588,6 +588,7 @@ async function firebaseBackend() {
     async getMeta() { const s = await FS.getDoc(FS.doc(db, "meta", "library")); return s.exists() ? s.data() : null; },
     async getChunk(id) { const s = await FS.getDoc(FS.doc(db, "assets", id)); if (!s.exists()) throw new Error("Missing slide data (" + id + ")"); return s.data().d; },
     putChunk: (id, d) => FS.setDoc(FS.doc(db, "assets", id), { d }),
+    deleteChunk: id => FS.deleteDoc(FS.doc(db, "assets", id)),
     putMeta: m => FS.setDoc(FS.doc(db, "meta", "library"), { ...m, uploadedAt: FS.serverTimestamp() }),
   };
 }
@@ -625,6 +626,7 @@ function demoBackend() {
     async getMeta() { return idb.get("meta"); },
     async getChunk(id) { const d = await idb.get("c:" + id); if (d == null) throw new Error("Missing slide data (" + id + ")"); return d; },
     putChunk: (id, d) => idb.put("c:" + id, d),
+    deleteChunk: id => idb.del("c:" + id),
     putMeta: m => idb.put("meta", { ...m, uploadedAt: Date.now() }),
     isAdminEmail: e => e === "admin@fdh.demo",
   };
@@ -639,6 +641,7 @@ function idbStore(name) {
     get: k => tx("readonly", s => s.get(k)).catch(() => null),
     put: (k, v) => tx("readwrite", s => s.put(v, k)),
     clear: () => tx("readwrite", s => s.clear()).catch(() => {}),
+    del: k => tx("readwrite", s => s.delete(k)).catch(() => {}),
   };
 }
 
@@ -714,6 +717,7 @@ async function onUser(u) {
       BE.touch(u.uid);
     }
     META = await BE.getMeta();
+    try { const v = META && String(META.version); if (v && localStorage.getItem("fdhsys-libver") !== v) { await CACHE.clear(); localStorage.setItem("fdhsys-libver", v); } } catch (er) {}
     if (META && tsMs(META.uploadedAt) == null && META.uploadedAt) META.uploadedAt = null;
   } catch (e) {
     console.error(e);
@@ -911,17 +915,28 @@ $("#libFile").onchange = async e => {
   try {
     const txt = await f.text();
     const i = txt.indexOf("const IMG="), j = txt.indexOf(";const U=", i);
-    if (i < 0 || j < 0) throw new Error("This isn't the FDH 737 Systems Library file.");
+    if (i < 0 || j < 0) throw new Error("This isn't the 737 Systems Library file.");
     const IMG = JSON.parse(txt.slice(i + 10, j)); const keys = Object.keys(IMG);
     const CH = 700000, chunks = {}, jobs = [];
     keys.forEach(k => { const s = IMG[k]; const n = Math.ceil(s.length / CH); chunks[k] = n; for (let c = 0; c < n; c++) jobs.push([chunkId(k, c), s.slice(c * CH, (c + 1) * CH)]); });
     let done = 0; msg.textContent = `Uploading ${keys.length} slide images…`;
     const worker = async () => { while (jobs.length) { const [id, d] = jobs.shift(); await BE.putChunk(id, d); done++; fill.style.width = (done / (done + jobs.length) * 100).toFixed(1) + "%"; } };
     await Promise.all([worker(), worker(), worker(), worker()]);
+    const oldChunks = (META && META.chunks) || {};
     const meta = { version: Date.now(), chunks, count: keys.length };
     await BE.putMeta(meta); META = await BE.getMeta() || meta;
     await clearCaches();
-    msg.innerHTML = `<span class="okmsg">Done — ${keys.length} slide images are online.</span>`; libStatus();
+    // remove the previous library's leftover pieces (slides that were removed or shrank)
+    const stale = [];
+    Object.keys(oldChunks).forEach(k => { for (let c = chunks[k] || 0; c < oldChunks[k]; c++) stale.push(chunkId(k, c)); });
+    let removed = 0, failed = 0;
+    if (stale.length) {
+      msg.textContent = `Removing ${stale.length} old pieces of the previous library…`;
+      const delWorker = async () => { while (stale.length) { const id = stale.shift(); try { await BE.deleteChunk(id); removed++; } catch (er) { failed++; } } };
+      await Promise.all([delWorker(), delWorker(), delWorker(), delWorker()]);
+    }
+    const note = removed ? ` Old library data removed (${removed} leftover pieces).` : " The previous library was replaced.";
+    msg.innerHTML = `<span class="okmsg">Done — ${keys.length} slide images are online.${note}</span>` + (failed ? ` <span class="err">${failed} old pieces could not be deleted (they are unused and harmless).</span>` : ""); libStatus();
   } catch (err) { console.error(err); msg.innerHTML = `<span class="err">Upload stopped: ${esc(err.code || err.message)}</span> — choose the file again to retry.`; }
   e.target.value = "";
 };
