@@ -191,6 +191,14 @@ table.users td .acts{display:flex;flex-wrap:wrap;gap:5px}
 .modal h5{font:700 16px var(--f-head);margin:0 0 10px}
 .modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 @media (max-width:760px){table.users thead{display:none}table.users tr{display:block;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:6px}table.users td{display:block;border:0;padding:4px 6px}}
+
+.dkq{margin:0 0 10px;color:var(--muted)}
+.dklist{display:grid;gap:10px;min-width:min(440px,78vw)}
+.dkopt{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--ink);font:inherit;cursor:pointer}
+.dkopt:hover,.dkopt:focus-visible{border-color:var(--orange2);outline:none;background:#43638a}
+.dkn{flex:none;width:34px;height:34px;border-radius:50%;background:var(--orange2);color:#fff;display:grid;place-items:center;font:800 16px var(--f-head)}
+.dkt{flex:1;font:700 15px/1.25 var(--f-head)}.dkt small{display:block;font:500 12px var(--f-body);color:var(--muted);margin-top:2px}
+.dkc{flex:none;font:600 12px var(--f-head);color:var(--amber);background:rgba(211,188,148,.12);border:1px solid rgba(211,188,148,.35);border-radius:20px;padding:4px 10px;white-space:nowrap}
 </style>
 <script src="firebase-config.js"></script>
 </head>
@@ -482,21 +490,27 @@ function slideRef(ch,i){
   return {u: (deckFleet==="diff" ? `slides/diff-${k+1}.jpg` : `slides/ng/${pad(ch)}-${k+1}.jpg`), fit:"cover", pos: rows>1 ? `50% ${(r/(rows-1)*100).toFixed(4)}%` : "50% 50%"};
 }
 function applyRef(img,ref){ img.style.objectFit=ref.fit; img.style.objectPosition=ref.pos; if(img.dataset.want===ref.u) return; img.dataset.want=ref.u; img.removeAttribute("src"); window.FDH_ASSET(ref.u).then(u=>{ if(img.dataset.want===ref.u) img.src=u; }).catch(()=>{}); }
-function pickDeck(title, html, buttons){
+function pickDeck(title, opts){
   return new Promise(res=>{
-    const m=document.getElementById("modal"); document.getElementById("mTitle").textContent=title; document.getElementById("mBody").innerHTML=html;
-    const row=document.getElementById("mRow"); row.innerHTML="";
+    const m=document.getElementById("modal"); document.getElementById("mTitle").textContent=title;
+    const body=document.getElementById("mBody"), row=document.getElementById("mRow");
+    body.innerHTML=`<p class="dkq">This system has two decks. Choose one:</p><div class="dklist"></div>`;
+    const list=body.querySelector(".dklist"); row.innerHTML="";
     const done=v=>{ m.hidden=true; document.removeEventListener("keydown",esc); res(v); };
     const esc=e=>{ if(e.key==="Escape") done(null); };
-    buttons.forEach(([label,val,cls])=>{ const b=document.createElement("button"); b.className="btn "+(cls||""); b.textContent=label; b.onclick=()=>done(val); row.appendChild(b); });
-    document.addEventListener("keydown",esc); m.hidden=false; const p=row.querySelector(".pri"); if(p) p.focus();
+    opts.forEach((o,k)=>{ const b=document.createElement("button"); b.type="button"; b.className="dkopt";
+      b.innerHTML=`<span class="dkn">${k+1}</span><span class="dkt">${o.name}<small>${o.sub}</small></span><span class="dkc">${o.n} slides</span>`;
+      b.onclick=()=>done(o.val); list.appendChild(b); });
+    const c=document.createElement("button"); c.className="btn"; c.textContent="Cancel"; c.onclick=()=>done(null); row.appendChild(c);
+    document.addEventListener("keydown",esc); m.hidden=false; list.querySelector(".dkopt").focus();
   });
 }
 async function openDeck(ch){
   if(fleetOf(view)==="max" && XDECK[ch]){
     const base=SYS.find(x=>x.ch===ch), xd=XDECK[ch];
-    const c = await pickDeck(`Ch ${ch} · ${base.name}`, `<p>This system has two decks. Which one do you want to open?</p>`,
-      [["Cancel", null], [`Systems deck · ${nOf(base)} slides`, 1, ""], [`Aero-One teaching deck · ${xd.n} slides`, 2, "pri"]]);
+    const c = await pickDeck(`Ch ${ch} · ${base.name}`, [
+      {val:1, name:"Systems deck", sub:"Original FCOM systems deck", n:nOf(base)},
+      {val:2, name:"Aero-One teaching deck", sub:"New classroom deck with quiz", n:xd.n}]);
     if(!c) return;
     return openDeckRaw(ch, c===2);
   }
