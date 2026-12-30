@@ -374,6 +374,8 @@ const isNG = ()=> fleetOf(view)==="ng";
 const isDiff = ()=> fleetOf(view)==="diff";
 // MAX vs NG differences deck: one deck, chapter N is on slide N+2
 const DIFF_N = 19, diffSlide = (ch)=> ch+2;
+// extra decks: a second deck for a chapter, 737 MAX view only
+const XDECK = {2:{x:"02x", n:26, name:"Air Systems — Aero-One teaching deck"}};
 const DIFFSUB = {1:"Size, lights, ELT, oxygen",2:"4th/10th vs 5th/9th, controllers",3:"Core anti-ice, light names",4:"A/P interlocks, emergency descent",5:"HF, CVR, mask mic",6:"Same system — battery list",7:"LEAP-1B vs CFM56-7B",8:"Wheel well loop, cargo bottles",9:"MCAS, cutouts, SCE, trim limits",10:"4 DUs vs 6 DUs, DPC vs DEU",11:"MMR vs GPS + ILS, ANR",12:"Capacities, fuel alerts",13:"Same system",14:"PSEU, steering, autobrake",15:"RAAS, ORW, bank angle"};
 const nOf = (x)=> isNG() ? NG[x.ch][0] : x.n;
 const subOf = (x)=> isDiff() ? DIFFSUB[x.ch] : isNG() ? NG[x.ch][1] : x.sub;
@@ -441,7 +443,7 @@ function drawList(){
     const b=document.createElement("button"); b.className="sys"+(ready?"":" off"); b.dataset.ch=x.ch; b.style.setProperty("--sc",x.col);
     if(!ready) b.setAttribute("aria-disabled","true");
     const diff = ready && x.diff && fleetOf(view)==="max" ? `<span class="badge">-8 / -9 values</span>` : "";
-    b.innerHTML=`<span class="n">${x.ch}</span><span class="t">${x.name}<small>${ready?subOf(x):"Coming soon"}</small>${diff}</span><span class="c">${!ready?"—":isDiff()?"slide "+diffSlide(x.ch):nOf(x)+" slides"}</span>`;
+    b.innerHTML=`<span class="n">${x.ch}</span><span class="t">${x.name}<small>${ready?subOf(x):"Coming soon"}</small>${diff}</span><span class="c">${!ready?"—":isDiff()?"slide "+diffSlide(x.ch):nOf(x)+" slides"+(XDECK[x.ch]&&fleetOf(view)==="max"?" · 2 decks":"")}</span>`;
     if(ready) b.addEventListener("click",()=>openDeck(x.ch));
     b.addEventListener("mouseenter",()=>hl(x.ch,true)); b.addEventListener("mouseleave",()=>hl(x.ch,false));
     L.appendChild(b);
@@ -473,15 +475,37 @@ const src=(ch,i)=>`slides/${pad(ch)}/${pad(i)}.jpg`;
 // NG slides are packed up to 10 per image strip (slides/ng/CH-k.jpg); CSS object-position shows one slide
 const PER=10;
 function slideRef(ch,i){
+  if(deck && deck.x) return {u:`slides/${deck.x}/${pad(i)}.jpg`, fit:"", pos:""};
   if(deckFleet==="max") return {u:src(ch,i), fit:"", pos:""};
   const total = deckFleet==="diff" ? DIFF_N : NG[ch][0];
   const k=Math.floor((i-1)/PER), r=(i-1)%PER, rows=Math.min(PER, total-k*PER);
   return {u: (deckFleet==="diff" ? `slides/diff-${k+1}.jpg` : `slides/ng/${pad(ch)}-${k+1}.jpg`), fit:"cover", pos: rows>1 ? `50% ${(r/(rows-1)*100).toFixed(4)}%` : "50% 50%"};
 }
 function applyRef(img,ref){ img.style.objectFit=ref.fit; img.style.objectPosition=ref.pos; if(img.dataset.want===ref.u) return; img.dataset.want=ref.u; img.removeAttribute("src"); window.FDH_ASSET(ref.u).then(u=>{ if(img.dataset.want===ref.u) img.src=u; }).catch(()=>{}); }
-function openDeck(ch){
+function pickDeck(title, html, buttons){
+  return new Promise(res=>{
+    const m=document.getElementById("modal"); document.getElementById("mTitle").textContent=title; document.getElementById("mBody").innerHTML=html;
+    const row=document.getElementById("mRow"); row.innerHTML="";
+    const done=v=>{ m.hidden=true; document.removeEventListener("keydown",esc); res(v); };
+    const esc=e=>{ if(e.key==="Escape") done(null); };
+    buttons.forEach(([label,val,cls])=>{ const b=document.createElement("button"); b.className="btn "+(cls||""); b.textContent=label; b.onclick=()=>done(val); row.appendChild(b); });
+    document.addEventListener("keydown",esc); m.hidden=false; const p=row.querySelector(".pri"); if(p) p.focus();
+  });
+}
+async function openDeck(ch){
+  if(fleetOf(view)==="max" && XDECK[ch]){
+    const base=SYS.find(x=>x.ch===ch), xd=XDECK[ch];
+    const c = await pickDeck(`Ch ${ch} · ${base.name}`, `<p>This system has two decks. Which one do you want to open?</p>`,
+      [["Cancel", null], [`Systems deck · ${nOf(base)} slides`, 1, ""], [`Aero-One teaching deck · ${xd.n} slides`, 2, "pri"]]);
+    if(!c) return;
+    return openDeckRaw(ch, c===2);
+  }
+  return openDeckRaw(ch, false);
+}
+function openDeckRaw(ch, alt){
   deckFleet=fleetOf(view); let start=1;
   if(deckFleet==="diff"){ deck={ch:"diff", name:"MAX vs NG — Differences", n:DIFF_N}; start = ch ? diffSlide(ch) : 1; }
+  else if(alt){ const base=SYS.find(x=>x.ch===ch), xd=XDECK[ch]; deck={...base, name:xd.name, n:xd.n, x:xd.x}; }
   else { const base=SYS.find(x=>x.ch===ch); deck={...base, n:nOf(base)}; }
   idx=1; lastFocus=document.activeElement;
   $("#vTitle").innerHTML = deckFleet==="diff" ? `<small>737 MAX vs 737-800 NG</small>Differences — all chapters` : `<small>${deckFleet==="ng"?"737-800 NG":"737 MAX"} · Ch ${ch}</small>${deck.name}`;
